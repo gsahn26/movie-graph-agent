@@ -9,8 +9,8 @@ from theme import RELS, TYPES, graph_html
 def render():
     left, middle, right = st.columns([3, 1, 2])
     query = left.text_input("영화·배우·감독 검색", "송강호", key="map_query")
-    depth = middle.selectbox("단계", [1, 2, 3], index=1)
-    size = right.slider("노드 최대", 20, 250, 70, step=10)
+    depth = middle.selectbox("단계", [1, 2, 3], index=2)
+    size = right.slider("노드 최대", 20, 250, 130, step=10)
     hits = server.search(q=query[:50], kind="all") if query.strip() else []
     if not hits:
         st.info("찾지 못했습니다. 다른 제목이나 이름으로 검색해 주세요.")

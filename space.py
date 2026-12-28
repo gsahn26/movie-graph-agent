@@ -52,11 +52,13 @@ first.forEach((id, i) => {
 order.forEach(p => {
   if (p === root) return;
   (kids[p] || []).forEach((id, j, all) => {
-    orbit[id] = {r: (level[id] === 2 ? 46 : 26) + (j % 3) * 13, tilt: ((j * 37) % 11 - 5) / 9, yaw: j * 2.4,
+    orbit[id] = {r: (level[id] === 2 ? 58 : 27) + (j % 3) * (level[id] === 2 ? 15 : 8), tilt: ((j * 37) % 11 - 5) / 9, yaw: j * 2.4,
                  speed: (0.42 - (j % 3) * 0.07), a: j / all.length * 6.283};
   });
 });
-const extent = 170 + (ringCount - 1) * 85 + 110;
+const extent = 170 + (ringCount - 1) * 85 + 125;
+const tiers = [1, 2, 3].map(k => order.filter(id => level[id] === k).length);
+const HELP = "1단계 " + tiers[0] + " · 2단계 " + tiers[1] + " · 3단계 " + tiers[2] + " — 끌어서 돌리고, 행성을 누르면 연결이 보입니다.";
 
 function turn(x, y, z, pitch, yaw) {
   const x1 = x * Math.cos(yaw) - z * Math.sin(yaw), z1 = x * Math.sin(yaw) + z * Math.cos(yaw);
@@ -82,7 +84,7 @@ function project(p) {
 
 function ball(n, q, alpha) {
   const c = D.colors[n.type] || "#94a3b8", sun = n.id === root;
-  const r = Math.max(2.5, (sun ? 26 : level[n.id] === 1 ? 10.5 : level[n.id] === 2 ? 7 : 5) * q.s);
+  const r = Math.max(2.5, (sun ? 26 : level[n.id] === 1 ? 10.5 : level[n.id] === 2 ? 7.5 : 6) * q.s);
   g.globalAlpha = alpha * 0.55;
   let halo = g.createRadialGradient(q.x, q.y, r * 0.6, q.x, q.y, r * (sun ? 3.6 + Math.sin(t * 2) * 0.3 : 2.3));
   halo.addColorStop(0, c); halo.addColorStop(1, c + "00");
@@ -121,6 +123,19 @@ function draw() {
     }
     g.stroke();
   });
+  // 2·3단계가 누구의 둘레를 도는지 보이도록 작은 궤도를 그린다.
+  g.strokeStyle = "#22d3ee"; g.globalAlpha = picked ? 0.04 : 0.17;
+  order.forEach(p => {
+    if (p === root || !kids[p]) return;
+    const o = orbit[kids[p][0]], c = pos[p];
+    g.beginPath();
+    for (let i = 0; i <= 36; i++) {
+      const v = turn(o.r * Math.cos(i / 36 * 6.283), 0, o.r * Math.sin(i / 36 * 6.283), o.tilt, o.yaw);
+      const q = project([c[0] + v[0], c[1] + v[1], c[2] + v[2]]);
+      i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y);
+    }
+    g.stroke();
+  });
   const lit = picked ? new Set([picked, ...links[picked]]) : null;
   D.edges.forEach(e => {
     const a = screen[e.from], b = screen[e.to], on = picked && (e.from === picked || e.to === picked);
@@ -138,7 +153,7 @@ function draw() {
   [...order].sort((a, b) => rank(a) - rank(b) || screen[a].z - screen[b].z).forEach(id => {
     if (lit && !lit.has(id) && id !== hover) return;
     const q = screen[id], size = id === root ? 19 : rank(id) <= 1 ? 15 : 12.5;
-    if (rank(id) > 3 && zoom < 1.5 && !lit) return;
+    if (rank(id) > 4 && zoom < 1.4 && !lit) return;  // 3단계 이름은 확대하면 보인다
     g.font = (rank(id) <= 2 ? "600 " : "") + size + "px system-ui,sans-serif";
     const w = g.measureText(byId[id].name).width, box = [q.x - w / 2, q.y + q.r + 3, w, size + 3];
     if (rank(id) > 0 && used.some(u => box[0] < u[0] + u[2] && u[0] < box[0] + box[2] && box[1] < u[1] + u[3] && u[1] < box[1] + box[3])) return;
@@ -170,7 +185,7 @@ function at(ev) {
 }
 function choose(id) {
   picked = id;
-  if (!id) { info.textContent = "끌어서 돌리고, 휠로 확대하고, 행성을 누르면 연결이 보입니다."; return; }
+  if (!id) { info.textContent = HELP; return; }
   const title = document.createElement("b"), body = document.createElement("div");
   title.textContent = byId[id].name + " · " + (D.types[byId[id].type] || "");
   body.textContent = [...links[id]].map(x => byId[x].name).join(", ");
@@ -199,6 +214,7 @@ const legend = document.getElementById("legend");
   i.style.background = D.colors[type]; i.style.boxShadow = "0 0 8px " + D.colors[type];
   s.append(i, D.types[type] || type); legend.append(s);
 });
+info.textContent = HELP;
 resize(); requestAnimationFrame(frame);
 </script>"""
 
