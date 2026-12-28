@@ -10,7 +10,7 @@ ROOT = Path(__file__).parent
 DATA = ROOT / "data" / "triples_gpt-5.6-luna.json"
 OUTPUT = ROOT / "output"
 # 교안 데이터는 저장소에 넣지 않고, 없을 때 원래 배포처에서 받는다.
-DATA_URL = "https://raw.githubusercontent.com/88chacha/cinephile-agent-data/main/data/triples_gpt-5.6-luna.json"
+DATA_URL = "https://raw.githubusercontent.com/88chacha/cinephile-agent-data/main/data/prebuilt/triples_gpt-5.6-luna.json"
 FIXES = ROOT / "data" / "fixes.csv"
 YEAR_SUFFIX = re.compile(r"\s*\((\d{4}년 )?영화\)$")
 
