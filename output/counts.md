@@ -1,0 +1,12 @@
+| 항목 | 전 | 후 |
+| --- | ---: | ---: |
+| 노드 | 1640 | 1640 |
+| 엣지 | 2830 | 3468 |
+| HAS_GENRE | 128 | 128 |
+| HAS_THEME | 92 | 92 |
+| SET_IN | 86 | 86 |
+| PRODUCED_OR_DISTRIBUTED_BY | 95 | 95 |
+| WON_AWARD | 1156 | 1156 |
+| ACTED_IN | 969 | 969 |
+| DIRECTED | 304 | 304 |
+| WORKED_WITH | 0 | 638 |

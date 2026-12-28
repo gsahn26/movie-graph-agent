@@ -1,0 +1,11 @@
+.env
+.venv/
+__pycache__/
+data/*
+!data/checks.csv
+!data/fixes.csv
+!data/wikidata.json
+!data/wikipedia.json
+!data/wikipedia_foreign.json
+.claude/
+output/triples_after.json

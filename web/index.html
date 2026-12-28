@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>영화 관계 지도</title>
+<link rel="stylesheet" href="/vis/vis-network.css">
+<script src="/vis/vis-network.min.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: #0f1117; color: #e8e8ea;
+         font: 14px/1.5 -apple-system, "Apple SD Gothic Neo", sans-serif; }
+  header { padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; border-bottom: 1px solid #262a36; }
+  h1 { font-size: 17px; margin: 0 8px 0 0; }
+  form { display: flex; gap: 6px; }
+  input[type=text] { background: #1a1d27; border: 1px solid #333849; color: inherit; border-radius: 8px; padding: 7px 10px; width: 150px; }
+  #q { width: 280px; }
+  button { background: #3b5bdb; border: 0; color: #fff; border-radius: 8px; padding: 7px 12px; cursor: pointer; }
+  button.ghost { background: #262a36; }
+  main { flex: 1; display: flex; min-height: 420px; overflow: hidden; }
+  #graph { flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
+  aside { width: 300px; overflow-y: auto; border-left: 1px solid #262a36; padding: 16px; }
+  aside h2 { margin: 0 0 4px; font-size: 18px; }
+  aside h3 { margin: 14px 0 4px; font-size: 13px; color: #9aa0b4; }
+  .item { display: inline-block; background: #1f2330; border-radius: 6px; padding: 2px 8px; margin: 2px; }
+  #answer { white-space: pre-wrap; }
+  .muted { color: #9aa0b4; }
+  .hit { display: block; width: 100%; text-align: left; margin: 4px 0; background: #1f2330; }
+  #options { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 14px; align-items: center; color: #9aa0b4; }
+  #options label { display: flex; gap: 5px; align-items: center; }
+  select { background: #1a1d27; border: 1px solid #333849; color: #e8e8ea; border-radius: 6px; padding: 3px 6px; }
+  input[type=color] { width: 26px; height: 22px; border: 0; padding: 0; background: none; cursor: pointer; }
+  @media (max-width: 700px) { main { flex-direction: column; } aside { width: auto; height: 40%; border-left: 0; border-top: 1px solid #262a36; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>🎬 영화 관계 지도</h1>
+  <span class="muted">출처: 한국어 위키백과(CC BY-SA) · 위키데이터</span>
+  <form id="searchForm"><select id="kind"><option value="all">전체</option><option value="film">영화</option><option value="actor">배우</option><option value="director">감독</option></select><input type="text" id="search" list="hits" placeholder="제목·이름 검색" autocomplete="off"><datalist id="hits"></datalist><button>보기</button><button type="button" id="wiki">위키백과에서 가져오기</button></form>
+  <form id="pathForm"><input type="text" id="a" placeholder="인물 A"><input type="text" id="b" placeholder="인물 B"><button>연결 경로</button></form>
+  <form id="askForm"><input type="text" id="q" placeholder="예: 김지운 감독과 가장 많이 함께한 배우는?"><button>질문</button></form>
+  <label class="muted"><input type="checkbox" id="awards"> 수상 포함</label>
+  <button class="ghost" id="clear">지우기</button>
+  <div id="options">
+    <label>단계 <select id="depth"><option value="1">1</option><option value="2">2</option><option value="3" selected>3</option></select></label>
+    <label>노드 최대 <input type="range" id="size" min="20" max="300" step="10" value="160"><span id="sizeText">160</span></label>
+    <label><input type="checkbox" id="edgeText"> 선 글자</label>
+    <span id="colors" style="display:contents"></span>
+  </div>
+</header>
+<main>
+  <div id="graph"></div>
+  <aside id="panel"></aside>
+</main>
+<script>
+const COLORS = {Person:"#5c8df6", Film:"#f59f00", Award:"#e8c547", Genre:"#51cf66", Theme:"#cc5de8", Location:"#a9744f", Organization:"#868e96"};
+const TYPES = {Person:"인물", Film:"영화", Award:"상", Genre:"장르", Theme:"주제", Location:"배경", Organization:"제작·배급"};
+const RELS = {WORKED_WITH:"함께 작업", DIRECTED:"연출", ACTED_IN:"출연", HAS_GENRE:"장르", HAS_THEME:"주제", SET_IN:"배경", PRODUCED_OR_DISTRIBUTED_BY:"제작·배급", WON_AWARD:"수상"};
+const nodes = new vis.DataSet(), edges = new vis.DataSet();
+const network = new vis.Network(document.getElementById("graph"), {nodes, edges}, {
+  nodes: {shape: "dot", size: 14, font: {color: "#e8e8ea", size: 13}},
+  edges: {smooth: false, color: {color: "#3d4356", highlight: "#aab"}, font: {color: "#9aa0b4", size: 10, strokeWidth: 0}},
+  physics: {solver: "forceAtlas2Based", forceAtlas2Based: {gravitationalConstant: -60, springLength: 110}, stabilization: {iterations: 150}},
+  interaction: {hover: true}
+});
+
+const $ = id => document.getElementById(id);
+const panel = $("panel");
+function el(tag, text, cls) { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; }
+function show(...children) { panel.replaceChildren(...children); }
+
+async function api(path, params) {
+  const res = await fetch(path + "?" + new URLSearchParams(params));
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || "요청에 실패했습니다 (" + res.status + ")");
+  return res.json();
+}
+
+let center = null;
+function edgeLabel(e) {
+  if (e.r === "WORKED_WITH") return e.count + "편";
+  return $("edgeText").checked ? (RELS[e.r] || e.r) : "";
+}
+function add(data) {
+  nodes.update(data.nodes.map(n => ({id: n.id, label: n.name, kind: n.type, color: COLORS[n.type] || "#999"})));
+  edges.update(data.edges.map(e => ({
+    id: e.from + "|" + e.r + "|" + e.to, from: e.from, to: e.to, arrows: "to",
+    label: edgeLabel(e), r: e.r, count: e.count,
+    width: e.r === "WORKED_WITH" ? 1 + e.count : 1,
+    ...(e.r === "WORKED_WITH" ? {color: {color: "#ff6b6b"}} : {})
+  })));
+}
+function clear() { center = null; nodes.clear(); edges.clear(); }
+function fit() { network.once("stabilized", () => network.fit({animation: true})); network.stabilize(150); }
+
+async function expand(id, depth = 1) {
+  const data = await api("/api/expand", {node: id, awards: $("awards").checked, depth, size: $("size").value});
+  if (!center) center = id;
+  add(data);
+  nodes.update({id, size: 28});
+  fit();
+  const head = [el("h2", data.node.name), el("div", TYPES[data.node.type] + " · 관계 " + data.total + "개", "muted")];
+  if (depth > 1) head.push(el("div", depth + "단계 연결: 노드 " + data.nodes.length + "개 (많으면 일부만 그립니다)", "muted"));
+  else if (data.total > 30) head.push(el("div", "그래프에는 30개까지 그립니다.", "muted"));
+  const groups = {};
+  data.details.forEach(d => (groups[d.r] ||= []).push(d));
+  for (const [r, list] of Object.entries(groups)) {
+    head.push(el("h3", (RELS[r] || r) + " " + list.length));
+    const box = el("div");
+    list.forEach(d => box.append(el("span", d.other + (d.count ? " " + d.count + "편" : ""), "item")));
+    head.push(box);
+  }
+  head.push(el("h3", "그래프의 점을 누르면 관계가 더 펼쳐집니다."));
+  show(...head);
+}
+
+async function open_(n) { clear(); await expand(n.id, Number($("depth").value)); }
+
+// 여러 개가 걸리면 목록을 보여 주고, 하나를 누르면 그래프를 연다.
+async function search() {
+  const q = $("search").value.trim();
+  if (!q) throw new Error("검색어를 입력해 주세요.");
+  let hits = await api("/api/search", {q, kind: $("kind").value});
+  if (!hits.length && $("kind").value !== "all") {
+    hits = await api("/api/search", {q, kind: "all"});
+    if (hits.length) $("kind").value = "all";
+  }
+  if (!hits.length) {
+    await fromWiki(q);
+    hits = await api("/api/search", {q, kind: "all"});
+  }
+  if (!hits.length) throw new Error("'" + q + "'을(를) 데이터와 위키백과에서 찾지 못했습니다.");
+  return results(q, hits);
+}
+
+async function fromWiki(q) {
+  show(el("div", "위키백과에서 '" + q + "'을(를) 가져오는 중입니다…"));
+  return api("/api/fetch", {q});
+}
+
+// 버튼: 이미 결과가 있어도 위키백과를 다시 찾아 빠진 영화를 더한다.
+async function wikiButton() {
+  const q = $("search").value.trim();
+  if (q.length < 2) throw new Error("검색어를 두 글자 이상 입력해 주세요.");
+  const got = await fromWiki(q);
+  const hits = await api("/api/search", {q, kind: "all"});
+  if (hits.length) return results(q, hits);
+  show(el("h3", "가져온 영화 " + got.films.length + "편"), ...got.films.map(f => {
+    const b = el("button", f, "hit");
+    b.addEventListener("click", guard(async () => { await open_(await find(f)); }));
+    return b;
+  }));
+}
+
+async function results(q, hits) {
+  const same = s => s.replaceAll(" ", "").toLowerCase();
+  if (hits.length === 1) return open_(hits[0]);
+  const list = hits.map(n => {
+    const b = el("button", n.name + " · " + TYPES[n.type] + " (관계 " + n.links + ")", "hit");
+    b.addEventListener("click", guard(async () => { await open_(n); }));
+    return b;
+  });
+  if (same(hits[0].name) === same(q)) await open_(hits[0]);
+  const title = el("h3", "검색 결과 " + hits.length + "건");
+  if (same(hits[0].name) === same(q)) panel.append(title, ...list.slice(1));
+  else show(title, ...list);
+}
+
+async function find(name) {
+  const hits = await api("/api/search", {q: name});
+  if (!hits.length) throw new Error("'" + name + "'을(를) 찾지 못했습니다.");
+  return hits[0];
+}
+
+function guard(fn) { return async ev => { ev && ev.preventDefault && ev.preventDefault(); try { await fn(ev); } catch (e) { show(el("div", e.message)); } }; }
+
+$("search").addEventListener("input", guard(async () => {
+  const hits = await api("/api/search", {q: $("search").value, kind: $("kind").value});
+  $("hits").replaceChildren(...hits.map(n => { const o = el("option"); o.value = n.name; return o; }));
+}));
+$("searchForm").addEventListener("submit", guard(search));
+$("wiki").addEventListener("click", guard(wikiButton));
+$("pathForm").addEventListener("submit", guard(async () => {
+  const [a, b] = [await find($("a").value), await find($("b").value)];
+  const data = await api("/api/path", {a: a.id, b: b.id});
+  if (!data.found) return show(el("div", "연출·출연 관계로 이어지는 경로가 없습니다."));
+  clear(); add(data); fit();
+  show(el("h2", a.name + " ↔ " + b.name), el("div", (data.names.length - 1) + "단계", "muted"), el("div", data.names.join(" → ")));
+}));
+$("askForm").addEventListener("submit", guard(async () => {
+  show(el("div", "답을 만드는 중입니다…", "muted"));
+  const data = await api("/api/ask", {q: $("q").value});
+  clear(); add(data); fit();
+  const answer = el("div", data.answer); answer.id = "answer";
+  show(el("h2", "답변"), answer, el("h3", "답한 모델: " + data.source));
+}));
+$("clear").addEventListener("click", () => { clear(); show(el("div", "검색하거나 질문해 보세요.", "muted")); });
+network.on("click", guard(async p => { if (p.nodes.length) await expand(p.nodes[0]); }));
+
+// 검색 중심을 둔 채로 설정만 바꿔 다시 그린다.
+const redraw = guard(async () => { const id = center; if (!id) return; clear(); await expand(id, Number($("depth").value)); });
+["depth", "size", "awards"].forEach(k => $(k).addEventListener("change", redraw));
+$("size").addEventListener("input", () => $("sizeText").textContent = $("size").value);
+$("edgeText").addEventListener("change", () => edges.update(edges.get().map(e => ({id: e.id, label: edgeLabel(e)}))));
+for (const [type, name] of Object.entries(TYPES)) {
+  const label = el("label"), input = el("input");
+  input.type = "color"; input.value = COLORS[type];
+  input.addEventListener("input", () => {
+    COLORS[type] = input.value;
+    nodes.update(nodes.get().filter(n => n.kind === type).map(n => ({id: n.id, color: input.value})));
+  });
+  label.append(input, name);
+  $("colors").append(label);
+}
+
+guard(async () => { await expand((await find("김지운")).id, 3); })();
+</script>
+</body>
+</html>
