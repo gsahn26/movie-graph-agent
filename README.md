@@ -2,6 +2,8 @@
 
 감독·배우·영화를 그래프로 잇고, 그래프에서 찾은 근거만으로 답하는 데모입니다.
 
+**바로 써 보기:** https://movie-graph-agent-ychlhaua2fwxr4tum6swzn.streamlit.app/
+
 ## 실행
 
 ```bash

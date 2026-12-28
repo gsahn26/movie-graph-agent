@@ -2,6 +2,7 @@
 import streamlit as st
 import streamlit.components.v1 as components
 
+import map_view
 from agent import AFTER, BEFORE, ask
 from build_graph import counts
 from visualize import draw, neighborhood
@@ -9,7 +10,10 @@ from visualize import draw, neighborhood
 st.set_page_config(page_title="감독·배우 콤비 탐색", layout="wide")
 st.title("🎬 감독·배우 콤비 탐색")
 
-tab_agent, tab_compare = st.tabs(["질문하기", "바꾸기 전후 비교"])
+tab_map, tab_agent, tab_compare = st.tabs(["관계 지도", "질문하기", "바꾸기 전후 비교"])
+
+with tab_map:
+    map_view.render()
 
 with tab_agent:
     question = st.text_input("질문", "김지운 감독과 가장 많이 함께한 배우는?")
