@@ -1,7 +1,9 @@
 """고도화 데모 서버: 검색, 노드 확장, 연결 경로, 질문. uvicorn server:app"""
 import re
 import threading
-from collections import defaultdict, deque
+import unicodedata
+from collections import Counter, defaultdict, deque
+from difflib import SequenceMatcher
 from pathlib import Path
 
 import pyvis
@@ -69,6 +71,32 @@ def plain(text):
 
 
 ROLES = {"actor": "ACTED_IN", "director": "DIRECTED"}
+FUZZY = {"nodes": None}
+
+
+def jamo(text):
+    """한글을 자모로 풀어서, 모음 하나만 틀려도 대부분 같게 본다."""
+    return unicodedata.normalize("NFD", plain(text))
+
+
+def similar(q, fits, limit):
+    """오타를 허용해 비슷한 이름을 찾는다. 글자가 겹치는 것만 추려서 비교한다."""
+    if FUZZY["nodes"] is not NODES:  # 그래프가 바뀌면 색인을 다시 만든다
+        chars = defaultdict(list)
+        for i, n in NODES.items():
+            for c in set(plain(n["name"])):
+                chars[c].append(i)
+        FUZZY.update(nodes=NODES, chars=chars)
+    shared = Counter(i for c in set(q) for i in FUZZY["chars"].get(c, ()))
+    need, target, scored = max(1, len(set(q)) - 2), jamo(q), []
+    for i, count in shared.items():
+        n = NODES[i]
+        if count < need or n["type"] not in ("Person", "Film") or abs(len(plain(n["name"])) - len(q)) > 3 or not fits(n):
+            continue
+        score = SequenceMatcher(None, target, jamo(n["name"]), autojunk=False).ratio()
+        if score >= 0.75:
+            scored.append((-score, -len(ADJ[i]), n["name"], n))
+    return [x[3] for x in sorted(scored, key=lambda x: x[:3])[:limit]]
 
 
 @app.get("/api/search")
@@ -87,7 +115,13 @@ def search(q: str = Query(max_length=50), kind: str = Query("all", pattern="^(al
     hits = [n for n in NODES.values() if q in plain(n["name"]) and fits(n)]
     hits.sort(key=lambda n: (plain(n["name"]) != q, n["type"] not in ("Person", "Film"),
                              -len(ADJ[n["id"]])))
-    return [{**n, "links": len(ADJ[n["id"]])} for n in hits[:20]]
+    out = [{**n, "links": len(ADJ[n["id"]])} for n in hits[:20]]
+    # 그대로 일치하는 것이 거의 없으면 비슷한 이름을 덧붙이고, 그렇다고 표시한다.
+    if len(out) < 5 and len(q) >= 2:
+        found = {n["id"] for n in out}
+        out += [{**n, "links": len(ADJ[n["id"]]), "similar": True}
+                for n in similar(q, fits, 10) if n["id"] not in found]
+    return out
 
 
 @app.get("/api/fetch")

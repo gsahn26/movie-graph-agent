@@ -125,9 +125,10 @@ async function search() {
     hits = await api("/api/search", {q, kind: "all"});
     if (hits.length) $("kind").value = "all";
   }
-  if (!hits.length) {
-    await fromWiki(q);
-    hits = await api("/api/search", {q, kind: "all"});
+  // 비슷한 이름밖에 없으면, 빠진 영화일 수 있으니 위키백과를 먼저 찾아본다.
+  if (hits.every(n => n.similar)) {
+    try { await fromWiki(q); hits = await api("/api/search", {q, kind: "all"}); }
+    catch (e) { if (!hits.length) throw e; }
   }
   if (!hits.length) throw new Error("'" + q + "'을(를) 데이터와 위키백과에서 찾지 못했습니다.");
   return results(q, hits);

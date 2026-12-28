@@ -15,6 +15,8 @@ def render():
     if not hits:
         st.info("찾지 못했습니다. 다른 제목이나 이름으로 검색해 주세요.")
         return
+    if hits[0].get("similar"):
+        st.info(f"'{query}'과(와) 똑같은 것은 없어 비슷한 이름을 보여 줍니다.")
     picked = st.selectbox("검색 결과", hits, format_func=lambda n: f"{n['name']} · {TYPES.get(n['type'], n['type'])} "
                                                                f"(관계 {n['links']})")
     data = server.expand(node=picked["id"], awards=False, limit=30, depth=depth, size=size)
