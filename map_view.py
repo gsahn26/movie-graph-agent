@@ -3,6 +3,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 import server
+from space import space_html
 from theme import RELS, TYPES, graph_html
 
 def render():
@@ -17,9 +18,11 @@ def render():
     picked = st.selectbox("검색 결과", hits, format_func=lambda n: f"{n['name']} · {TYPES.get(n['type'], n['type'])} "
                                                                f"(관계 {n['links']})")
     data = server.expand(node=picked["id"], awards=False, limit=30, depth=depth, size=size)
+    view = st.radio("보기", ["3D 우주", "2D 지도"], horizontal=True)
     st.caption(f"{depth}단계 연결: 노드 {len(data['nodes'])}개 · 마우스 휠로 확대, 점을 눌러 강조 · "
                "출처: 한국어 위키백과(CC BY-SA), 위키데이터")
-    components.html(graph_html(data, picked["id"]), height=730)
+    page = space_html if view == "3D 우주" else graph_html
+    components.html(page(data, picked["id"]), height=730)
     with st.expander(f"직접 연결된 관계 {data['total']}개"):
         st.dataframe([{"관계": RELS.get(d["r"], d["r"]), "대상": d["other"], "편수": d["count"]}
                       for d in data["details"]], hide_index=True)
