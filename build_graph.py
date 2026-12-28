@@ -49,7 +49,10 @@ def load_triples():
 
 
 def apply_fixes(triples):
-    """원문에서 근거를 확인한 누락과 오류만 고친다 (data/fixes.csv). 전후 그래프에 똑같이 적용한다."""
+    """근거를 확인한 누락과 오류만 고친다 (data/fixes.csv). 전후 그래프에 똑같이 적용한다.
+
+    근거는 교안 원문이고, '거미집' 출연만 교안 문서 80개에 없어 위키백과 영화 문서에서 확인했다.
+    """
     with open(FIXES, encoding="utf-8") as f:
         for r in csv.DictReader(f):
             key = (r["h"], r["r"], r["t"])
