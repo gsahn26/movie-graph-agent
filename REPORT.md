@@ -77,6 +77,19 @@ graph LR
     no_evidence --> END
 ```
 
+노드들은 `State` 하나를 함께 씁니다. 각 노드는 앞에서 채운 값을 읽고 자기 결과만 더합니다.
+
+| State 값 | 뜻 | 채우는 곳 | 읽는 곳 |
+| --- | --- | --- | --- |
+| `question` | 사용자의 질문 | 입력 | `find_start`, `retrieve`, `answer` |
+| `use_new_schema` | 바꾼 스키마를 쓸지 여부 | 입력 | `retrieve`, `answer` |
+| `people` | 질문에서 찾은 인물(최대 2명) | `find_start` | `retrieve`, `answer` |
+| `target` | 묻는 대상(배우 또는 감독) | `find_start` | `retrieve` |
+| `triples` | 조회한 근거 삼중항 | `retrieve` | 갈림길, `answer`, 화면 |
+| `answer` | 답변 문장 | `answer` 또는 `no_evidence` | 화면 |
+
+`retrieve` 뒤의 갈림길은 `triples`가 비어 있는지만 봅니다.
+
 - 과제 데모의 에이전트(`agent.py`)는 LangGraph로 만들었고 **AI 없이 규칙으로** 답합니다.
 - 작품 목록 질문은 직접 관계를, 콤비 질문은 `WORKED_WITH`를 조회합니다.
 - 조회 결과가 없으면 답을 만들지 않고 근거가 없다고 알립니다.
@@ -84,7 +97,7 @@ graph LR
 
 ## 5. 확인 결과
 
-문항마다 기대 결과와 따라갈 관계를 먼저 적고(`data/checks.csv`), 답을 읽어 판정했습니다. 1~4번은 스키마를 바꿔야 답할 수 있는 문항입니다. 전체 답변은 [answers.md](output/answers.md)에 있습니다.
+문항마다 기대 결과와 따라갈 관계를 먼저 적고(`data/checks.csv`), 답을 읽어 판정했습니다. 아래의 "전"은 조회와 답변 형식을 고친 뒤의 최종 판정(`최종 판정_전`)이고, 고치기 전의 첫 판정은 [checks_result.md](output/checks_result.md)에 남겼습니다. 1~4번은 스키마를 바꿔야 답할 수 있는 문항입니다. 전체 답변은 [answers.md](output/answers.md)에 있습니다.
 
 | 번호 | 질문 | 따라갈 관계 | 전 | 후 | 남은 원인 |
 | --- | --- | --- | --- | --- | --- |
