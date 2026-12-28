@@ -28,6 +28,43 @@ HAVING(MIN(?d) >= "%sT00:00:00Z"^^<http://www.w3.org/2001/XMLSchema#dateTime>)
 """ % SINCE
 
 
+# 이름이 같은 다른 사람. (이름, 관계, 영화) 를 위키백과 문서로 확인한 것만 나눈다.
+NAMESAKES = {
+    ("이병헌", "DIRECTED"): {"이병헌 (감독)": ["극한직업", "스물", "드림", "냄새는 난다", "힘내세요, 병헌씨"]},
+    ("김태용", "DIRECTED"): {
+        "김태용 (1969년)": ["여고괴담 두번째 이야기: 메멘토 모리", "가족의 탄생", "온 더 로드, 투", "시선 1318",
+                          "신촌좀비만화", "그녀의 전설", "우주경찰 휴먼 파워", "원더랜드"],
+        "김태용 (1987년)": ["거인", "밤벌레", "서울연애", "원 나잇 온리", "넘버원"],
+    },
+}
+SPLIT = {(name, r, film_key(film).casefold()): new
+         for (name, r), groups in NAMESAKES.items() for new, films in groups.items() for film in films}
+
+
+def person(name, r, film):
+    """이름 앞의 기호와 뒤의 영문 병기를 지우고, 확인된 동명이인은 구분 이름으로 바꾼다."""
+    clean = re.sub(r"^[\s•·*]+|\s*\([A-Za-z .'\-]+\)$", "", name).strip() or name
+    return SPLIT.get((clean, r, film_key(film).casefold()), clean)
+
+
+def tidy(triples):
+    """사람 이름을 정리한다. 이름이 바뀌어 똑같아진 관계는 하나만 남긴다."""
+    out, seen = [], {(x["h"], x["r"], x["t"]) for x in triples}
+    for x in triples:
+        new = dict(x)
+        if x["h_type"] == "Person":
+            new["h"] = person(x["h"], x["r"], x["t"])
+        if x["t_type"] == "Person":
+            new["t"] = person(x["t"], x["r"], x["h"])
+        key = (new["h"], new["r"], new["t"])
+        if key != (x["h"], x["r"], x["t"]):
+            if key in seen:
+                continue
+            seen.add(key)
+        out.append(new)
+    return out
+
+
 def fetch():
     url = "https://query.wikidata.org/sparql?" + urllib.parse.urlencode({"query": QUERY, "format": "json"})
     req = urllib.request.Request(url, headers={"User-Agent": "movie-graph-demo/1.0 (student project)"})
@@ -45,6 +82,8 @@ def fetch():
 
 def merge(base, rows):
     """기존 삼중항에 최신 영화를 더한다. 제목이 같아도 감독이 다르면 연도를 붙여 다른 영화로 본다."""
+    base = tidy(base)
+    rows = [{**r, "person": person(r["person"], r["r"], r["film"])} for r in rows]
     titles = {film_key(x["t"]).casefold(): x["t"] for x in base if x["t_type"] == "Film"}
     directors = defaultdict(set)
     for x in base:
@@ -75,7 +114,7 @@ def merge(base, rows):
 
 def demo_triples():
     """데모용: 기존 그래프 + 위키데이터(받아 둔 파일이 있을 때) + WORKED_WITH."""
-    base = load_triples()
+    base = tidy(load_triples())
     for cache in (WIKI, FOREIGN, ON_DEMAND, CACHE):
         if cache.exists():
             base = merge(base, json.loads(cache.read_text(encoding="utf-8"))["rows"])
