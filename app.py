@@ -3,12 +3,13 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 import map_view
+import theme
 from agent import AFTER, BEFORE, ask
 from build_graph import counts
-from visualize import draw, neighborhood
+from visualize import neighborhood
 
-st.set_page_config(page_title="감독·배우 콤비 탐색", layout="wide")
-st.title("🎬 감독·배우 콤비 탐색")
+st.set_page_config(page_title="CINEMA NEXUS", page_icon="🎬", layout="wide")
+theme.apply()
 
 tab_map, tab_agent, tab_compare = st.tabs(["관계 지도", "질문하기", "바꾸기 전후 비교"])
 
@@ -31,7 +32,8 @@ with tab_agent:
         st.subheader("조회한 그래프")
         if result["triples"]:
             shown = result["triples"][:30]
-            components.html(draw(shown, set(result["people"])), height=620)
+            center = f"Person:{result['people'][0]}"
+            components.html(theme.graph_html(theme.from_triples(shown), center, 610), height=620)
             if len(result["triples"]) > 30:
                 st.caption(f"{len(result['triples'])}개 중 30개만 그렸습니다.")
 
@@ -44,6 +46,6 @@ with tab_compare:
             near = neighborhood(triples, start)
             st.subheader(f"{label} (엣지 {len(near)})")
             if near:
-                components.html(draw(near, {start}), height=620)
+                components.html(theme.graph_html(theme.from_triples(near), f"Person:{start}", 610), height=620)
             else:
                 st.caption("해당 인물이 없습니다.")

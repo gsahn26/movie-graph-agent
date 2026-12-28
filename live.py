@@ -45,7 +45,7 @@ def fetch():
 
 def merge(base, rows):
     """기존 삼중항에 최신 영화를 더한다. 제목이 같아도 감독이 다르면 연도를 붙여 다른 영화로 본다."""
-    titles = {film_key(x["t"]): x["t"] for x in base if x["t_type"] == "Film"}
+    titles = {film_key(x["t"]).casefold(): x["t"] for x in base if x["t_type"] == "Film"}
     directors = defaultdict(set)
     for x in base:
         if x["r"] == "DIRECTED":
@@ -58,7 +58,7 @@ def merge(base, rows):
     seen = {(x["h"], x["r"], x["t"]) for x in base}
     added = []
     for r in rows:
-        title = titles.get(film_key(r["film"]))
+        title = titles.get(film_key(r["film"]).casefold())
         if title is None:
             title = r["film"]
         # 양쪽 다 감독이 있는데 겹치지 않을 때만 다른 영화로 본다.
